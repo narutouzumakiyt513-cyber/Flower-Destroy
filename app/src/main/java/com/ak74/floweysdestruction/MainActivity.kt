@@ -16,8 +16,8 @@ class MainActivity : AppCompatActivity() {
 
     private var aguardandoOverlay = false
 
-    private val notifPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
+    private val permissoesLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
     ) {
         verificarOverlayEIniciar()
     }
@@ -32,26 +32,31 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Sim") { _, _ ->
                 AlertDialog.Builder(this)
                     .setTitle("Aviso!!")
-                    .setMessage("Código do Chao's Destruction foi cancelado")
+                    .setMessage("Execução do Software Killer cancelada.")
                     .setPositiveButton("OK") { _, _ -> finish() }
                     .show()
             }
             .setNegativeButton("Não") { _, _ ->
-                pedirPermissaoNotificacao()
+                pedirPermissoesNecessarias()
             }
             .show()
     }
 
-    private fun pedirPermissaoNotificacao() {
+    private fun pedirPermissoesNecessarias() {
+        val listaPermissoes = mutableListOf(Manifest.permission.CAMERA)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                return
-            }
+            listaPermissoes.add(Manifest.permission.POST_NOTIFICATIONS)
         }
-        verificarOverlayEIniciar()
+
+        val faltando = listaPermissoes.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+
+        if (faltando.isNotEmpty()) {
+            permissoesLauncher.launch(faltando.toTypedArray())
+        } else {
+            verificarOverlayEIniciar()
+        }
     }
 
     private fun verificarOverlayEIniciar() {
@@ -59,7 +64,7 @@ class MainActivity : AppCompatActivity() {
             aguardandoOverlay = true
             AlertDialog.Builder(this)
                 .setTitle("Permissão Necessária")
-                .setMessage("Ative 'Sobrepor a outros apps' para o Flower-Destroy e volte.")
+                .setMessage("Ative 'Sobrepor a outros apps' para o Software Killer e volte.")
                 .setCancelable(false)
                 .setPositiveButton("Abrir Configurações") { _, _ ->
                     val intent = Intent(
