@@ -6,27 +6,35 @@ import android.content.Intent
 import android.graphics.*
 import android.media.MediaPlayer
 import android.os.*
+import android.provider.Settings
 import android.util.DisplayMetrics
-import android.view.KeyEvent
-import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
-import android.view.WindowManager
+import android.view.*
+import android.widget.FrameLayout
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleService
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
-class OverlayService : Service() {
+class OverlayService : LifecycleService() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var notificationManager: NotificationManager
-    private var overlayView: OverlayChaosView? = null
+    private var rootContainer: FrameLayout? = null
+    private var chaosView: SoftwareKillerView? = null
+    private var cameraPreviewView: PreviewView? = null
+    private var fotoCongeladaBitmap: Bitmap? = null
 
-    private var mediaPlayer1: MediaPlayer? = null
-    private var mediaPlayer2: MediaPlayer? = null
+    private var mediaPlayer: MediaPlayer? = null
     private val handler = Handler(Looper.getMainLooper())
 
-    private var etapaAtual = 0
-    private var tempoInicioGlitch = 0L
+    private var faseAtual = 0
+    private var nomeDispositivo = "Vítima"
 
     private val sequenciaSecreta = listOf(
         KeyEvent.KEYCODE_VOLUME_DOWN,
@@ -37,41 +45,49 @@ class OverlayService : Service() {
     private val historicoTeclas = mutableListOf<Int>()
     private var ultimoToqueTempo = 0L
 
-    private val channelAlertasId = "flower_destroy_alerts"
-    private val channelServiceId = "flower_destroy_service"
-
-    override fun onBind(intent: Intent?): IBinder? = null
+    private val channelAlertasId = "software_killer_alerts"
+    private val channelServiceId = "software_killer_service"
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
         if (intent?.action == "STOP_SERVICE") {
             encerrarServico()
             return START_NOT_STICKY
         }
 
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nomeDispositivo = obterNomeRealDispositivo()
+
         criarCanaisNotificacao()
         iniciarNotificacaoForeground()
         abrirCamadaFlutuante()
-        agendarEventosPlanoT()
+        iniciarMusicaECoreografia()
 
         return START_NOT_STICKY
+    }
+
+    private fun obterNomeRealDispositivo(): String {
+        return try {
+            val nomeGlobal = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)
+            if (!nomeGlobal.isNullOrBlank()) {
+                nomeGlobal
+            } else {
+                val nomeSecure = Settings.Secure.getString(contentResolver, "bluetooth_name")
+                if (!nomeSecure.isNullOrBlank()) nomeSecure else "${Build.MANUFACTURER} ${Build.MODEL}"
+            }
+        } catch (_: Exception) {
+            "${Build.MANUFACTURER} ${Build.MODEL}"
+        }
     }
 
     private fun criarCanaisNotificacao() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val canalServico = NotificationChannel(
-                channelServiceId,
-                "Serviço em Segundo Plano",
-                NotificationManager.IMPORTANCE_MIN
+                channelServiceId, "Serviço em Segundo Plano", NotificationManager.IMPORTANCE_MIN
             )
             val canalAlertas = NotificationChannel(
-                channelAlertasId,
-                "Alertas Críticos do Sistema",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                enableVibration(true)
-                description = "Notificações simuladas de sistema"
-            }
+                channelAlertasId, "Alertas Críticos", NotificationManager.IMPORTANCE_HIGH
+            ).apply { enableVibration(true) }
             notificationManager.createNotificationChannel(canalServico)
             notificationManager.createNotificationChannel(canalAlertas)
         }
@@ -84,7 +100,7 @@ class OverlayService : Service() {
         )
 
         val notification = NotificationCompat.Builder(this, channelServiceId)
-            .setContentTitle("Flower-Destroy ativo")
+            .setContentTitle("Software Killer ativo")
             .setContentText("Aperte Vol- e Vol+ 2x para sair")
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Parar", stopPendingIntent)
@@ -107,46 +123,74 @@ class OverlayService : Service() {
         notificationManager.notify(id, notif)
     }
 
-    private fun agendarEventosPlanoT() {
-        handler.postDelayed({
-            etapaAtual = 1
-            tempoInicioGlitch = System.currentTimeMillis()
-        }, 24_000L)
+    private fun pararMusicaImediatamente() {
+        try {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+        } catch (_: Exception) {
+        }
+        mediaPlayer = null
+    }
+
+    private fun iniciarMusicaECoreografia() {
+        try {
+            mediaPlayer = MediaPlayer.create(this, R.raw.death)?.apply {
+                isLooping = true
+                start()
+            }
+        } catch (_: Exception) {
+        }
+
+        handler.postDelayed({ faseAtual = 1 }, 1_000L)
+        handler.postDelayed({ faseAtual = 2 }, 16_500L)
 
         handler.postDelayed({
             enviarNotificacaoAlerta(
-                201,
+                301,
+                "⚠️Vírus Letal identificado no sistema! Necessário ativar ou instalar um antivírus imediatamente!"
+            )
+        }, 17_000L)
+
+        handler.postDelayed({
+            enviarNotificacaoAlerta(
+                302,
                 "⚠ Erro Crítico. Seu aparelho tem apenas 57% de Memória RAM e 50% dos seus arquivos foram corrompidos."
             )
-        }, 40_000L)
+        }, 67_000L)
 
         handler.postDelayed({
             enviarNotificacaoAlerta(
-                202,
+                303,
                 "⚠ Erro Crítico. Seu aparelho tem apenas 75% de Memória RAM e 75% dos seus arquivos foram corrompidos."
             )
-        }, 60_000L)
+        }, 127_000L)
 
         handler.postDelayed({
             enviarNotificacaoAlerta(
-                203,
+                304,
                 "⚠ Erro Crítico. Seu aparelho tem apenas 100% de Memória RAM e Todos os seus arquivos foram corrompidos. Reiniciando o sistema..."
             )
-        }, 80_000L)
+        }, 187_000L)
 
         handler.postDelayed({
+            pararMusicaImediatamente()
             notificationManager.cancelAll()
-            etapaAtual = 2
             ocultarBarrasSistemaTotalmente()
-        }, 83_000L)
+            faseAtual = 3
+        }, 190_000L)
 
         handler.postDelayed({
-            etapaAtual = 3
-        }, 88_000L)
+            faseAtual = 4
+            iniciarCameraFrontalAoVivo()
+        }, 195_000L)
+
+        handler.postDelayed({
+            capturarFrameCameraEMostrarNota()
+        }, 199_000L)
     }
 
     private fun ocultarBarrasSistemaTotalmente() {
-        val view = overlayView ?: return
+        val view = rootContainer ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             view.windowInsetsController?.let { controller ->
                 controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
@@ -166,15 +210,80 @@ class OverlayService : Service() {
         }
     }
 
+    private fun iniciarCameraFrontalAoVivo() {
+        val container = rootContainer ?: return
+        val preview = PreviewView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                (resources.displayMetrics.widthPixels * 0.75).toInt(),
+                (resources.displayMetrics.heightPixels * 0.45).toInt(),
+                Gravity.CENTER
+            )
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+        cameraPreviewView = preview
+        container.addView(preview, 0)
+
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(this)
+        cameraProviderFuture.addListener({
+            try {
+                val cameraProvider = cameraProviderFuture.get()
+                val previewUseCase = Preview.Builder().build().also {
+                    it.setSurfaceProvider(preview.surfaceProvider)
+                }
+                val cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
+                cameraProvider.unbindAll()
+                cameraProvider.bindToLifecycle(this, cameraSelector, previewUseCase)
+            } catch (_: Exception) {
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun capturarFrameCameraEMostrarNota() {
+        try {
+            fotoCongeladaBitmap = cameraPreviewView?.bitmap
+            val cameraProviderFuture = ProcessCameraProvider.getInstance(this)
+            cameraProviderFuture.get().unbindAll()
+        } catch (_: Exception) {
+        }
+        cameraPreviewView?.let { rootContainer?.removeView(it) }
+        cameraPreviewView = null
+        faseAtual = 5
+    }
+
     private fun abrirCamadaFlutuante() {
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         windowManager.defaultDisplay.getRealMetrics(metrics)
-        val width = metrics.widthPixels
-        val height = metrics.heightPixels
 
-        overlayView = OverlayChaosView(this, width, height)
+        rootContainer = object : FrameLayout(this) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.action == KeyEvent.ACTION_DOWN &&
+                    (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == KeyEvent.KEYCODE_VOLUME_UP)
+                ) {
+                    val agora = System.currentTimeMillis()
+                    if (agora - ultimoToqueTempo > 2000L) {
+                        historicoTeclas.clear()
+                    }
+                    ultimoToqueTempo = agora
+                    historicoTeclas.add(event.keyCode)
+
+                    if (historicoTeclas.size > sequenciaSecreta.size) {
+                        historicoTeclas.removeAt(0)
+                    }
+
+                    if (historicoTeclas == sequenciaSecreta) {
+                        encerrarServico()
+                        return true
+                    }
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }
+
+        chaosView = SoftwareKillerView(this, metrics.widthPixels, metrics.heightPixels)
+        rootContainer?.addView(chaosView)
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -194,43 +303,24 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            params.layoutInDisplayCutoutMode =
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
-
-        overlayView?.isFocusableInTouchMode = true
-        overlayView?.requestFocus()
-        windowManager.addView(overlayView, params)
-
-        try {
-            mediaPlayer1 = MediaPlayer.create(this, R.raw.audio_loop)?.apply {
-                isLooping = true
-                start()
-            }
-            mediaPlayer2 = MediaPlayer.create(this, R.raw.audio_loop2)?.apply {
-                isLooping = true
-                start()
-            }
-        } catch (_: Exception) {
-        }
+        rootContainer?.isFocusableInTouchMode = true
+        rootContainer?.requestFocus()
+        windowManager.addView(rootContainer, params)
     }
 
     private fun encerrarServico() {
         handler.removeCallbacksAndMessages(null)
+        pararMusicaImediatamente()
         try {
-            mediaPlayer1?.stop()
-            mediaPlayer1?.release()
-            mediaPlayer2?.stop()
-            mediaPlayer2?.release()
+            ProcessCameraProvider.getInstance(this).get().unbindAll()
         } catch (_: Exception) {
         }
-        if (overlayView != null) {
+        if (rootContainer != null) {
             try {
-                windowManager.removeView(overlayView)
+                windowManager.removeView(rootContainer)
             } catch (_: Exception) {
             }
-            overlayView = null
+            rootContainer = null
         }
         notificationManager.cancelAll()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -242,35 +332,31 @@ class OverlayService : Service() {
         encerrarServico()
     }
 
-    inner class OverlayChaosView(context: Context, private val w: Int, private val h: Int) : View(context) {
-        private val bmpFundo = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        private val canvasMutavel = Canvas(bmpFundo)
-        private val paint = Paint()
-
+    inner class SoftwareKillerView(context: Context, private val w: Int, private val h: Int) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val bmpDesligando: Bitmap? = carregarImagemDrawable("tela_desligando")
-        private val bmpTux: Bitmap? = carregarImagemDrawable("tela_tux")
+        private var anguloEspiral = 0f
 
-        private val fraseCompleta = "Seu dispositivo foi infectado com Flowey's Destruction!!\n\nEm menos de 24 segundos, seu sistema será destruído!!!"
-        private var indiceLetra = 0
+        private val coresPiscando = listOf(
+            Color.argb(128, 0, 100, 255),
+            Color.argb(128, 255, 20, 20),
+            Color.argb(128, 255, 255, 255),
+            Color.argb(128, 0, 0, 0),
+            Color.argb(128, 150, 0, 255),
+            Color.argb(128, 0, 220, 60),
+            Color.argb(128, 255, 230, 0),
+            Color.argb(128, 130, 130, 130),
+            Color.argb(128, 120, 65, 20)
+        )
+
+        private val appsFalsos = listOf(
+            "Configurações", "Meus Arquivos", "Galeria", "Telefone",
+            "Chrome", "Mensagens", "Terminal Root", "SystemUI"
+        )
+        private val janelasAppsFalsos = mutableListOf<Pair<RectF, String>>()
+
+        private var indiceTextoNota = 0
         private var ultimoCharTempo = 0L
-
-        private var ultimoPiscarTempo = 0L
-        private var inverterAgora = false
-        private val popupsErro = mutableListOf<RectF>()
-
-        init {
-            canvasMutavel.drawColor(Color.argb(180, 15, 15, 22))
-            paint.color = Color.rgb(40, 130, 220)
-            for (gx in 70 until w - 70 step 210) {
-                for (gy in 120 until h - 120 step 250) {
-                    canvasMutavel.drawRoundRect(
-                        gx.toFloat(), gy.toFloat(),
-                        (gx + 120).toFloat(), (gy + 120).toFloat(),
-                        24f, 24f, paint
-                    )
-                }
-            }
-        }
 
         private fun carregarImagemDrawable(nome: String): Bitmap? {
             return try {
@@ -286,132 +372,81 @@ class OverlayService : Service() {
             }
         }
 
-        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-            if (event.action == KeyEvent.ACTION_DOWN &&
-                (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == KeyEvent.KEYCODE_VOLUME_UP)
-            ) {
-                val agora = System.currentTimeMillis()
-                if (agora - ultimoToqueTempo > 2000L) {
-                    historicoTeclas.clear()
-                }
-                ultimoToqueTempo = agora
-                historicoTeclas.add(event.keyCode)
-
-                if (historicoTeclas.size > sequenciaSecreta.size) {
-                    historicoTeclas.removeAt(0)
-                }
-
-                if (historicoTeclas == sequenciaSecreta) {
-                    encerrarServico()
-                    return true
-                }
-                return true
-            }
-            return super.dispatchKeyEvent(event)
-        }
-
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val agora = System.currentTimeMillis()
 
-            when (etapaAtual) {
-                0 -> {
-                    if (indiceLetra < fraseCompleta.length && agora - ultimoCharTempo >= 70L) {
-                        indiceLetra++
-                        ultimoCharTempo = agora
-                    }
-
-                    val larguraNp = width * 0.85f
-                    val alturaNp = height * 0.32f
-                    val left = (width - larguraNp) / 2f
-                    val top = (height - alturaNp) / 2f
-
-                    paint.color = Color.WHITE
-                    canvas.drawRect(left, top, left + larguraNp, top + alturaNp, paint)
-                    paint.color = Color.LTGRAY
-                    canvas.drawRect(left, top, left + larguraNp, top + 60f, paint)
-
-                    paint.color = Color.BLACK
-                    paint.textSize = 34f
-                    canvas.drawText("Sem título - Bloco de Notas", left + 20f, top + 42f, paint)
-
-                    val textoVisivel = fraseCompleta.substring(0, indiceLetra) +
-                        if (indiceLetra < fraseCompleta.length) "|" else ""
-                    var linhaY = top + 120f
-                    for (linha in textoVisivel.split("\n")) {
-                        canvas.drawText(linha, left + 25f, linhaY, paint)
-                        linhaY += 48f
-                    }
-                }
-
+            when (faseAtual) {
                 1 -> {
-                    if (agora - ultimoPiscarTempo >= 1000L) {
-                        ultimoPiscarTempo = agora
-                        inverterAgora = !inverterAgora
+                    val cx = width / 2f
+                    val cy = height / 2f
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = 10f
+
+                    anguloEspiral += 0.18f
+                    var raio = 10f
+                    var ang = anguloEspiral
+                    var prevX = cx
+                    var prevY = cy
+
+                    for (i in 0 until 180) {
+                        raio += 3.5f
+                        ang += 0.25f
+                        val nx = cx + cos(ang) * raio
+                        val ny = cy + sin(ang) * raio
+                        paint.color = if (i % 2 == 0) Color.argb(200, 255, 0, 80) else Color.argb(200, 0, 255, 220)
+                        canvas.drawLine(prevX, prevY, nx, ny, paint)
+                        prevX = nx
+                        prevY = ny
                     }
-
-                    for (i in 0 until 25) {
-                        val colX = Random.nextInt(0, maxOf(1, width - 120))
-                        val linY = Random.nextInt(0, maxOf(1, height - 200))
-                        val largBloco = Random.nextInt(50, 120)
-                        val altBloco = Random.nextInt(80, 200)
-                        val deslX = Random.nextInt(-15, 16)
-                        val deslY = Random.nextInt(10, 31)
-
-                        val bloco = Bitmap.createBitmap(bmpFundo, colX, linY, largBloco, altBloco)
-
-                        if (inverterAgora) {
-                            val matrizInversao = ColorMatrix(
-                                floatArrayOf(
-                                    -1f, 0f, 0f, 0f, 255f,
-                                    0f, -1f, 0f, 0f, 255f,
-                                    0f, 0f, -1f, 0f, 255f,
-                                    0f, 0f, 0f, 1f, 0f
-                                )
-                            )
-                            paint.colorFilter = ColorMatrixColorFilter(matrizInversao)
-                        } else {
-                            paint.colorFilter = null
-                        }
-
-                        canvasMutavel.drawBitmap(bloco, (colX + deslX).toFloat(), (linY + deslY).toFloat(), paint)
-                        bloco.recycle()
-                    }
-
-                    paint.colorFilter = null
-                    canvas.drawBitmap(bmpFundo, 0f, 0f, null)
-
-                    if (popupsErro.size < 100 && Random.nextFloat() < 0.35f) {
-                        val wErr = 620f
-                        val hErr = 210f
-                        val ex = Random.nextFloat() * maxOf(1f, width - wErr)
-                        val ey = Random.nextFloat() * maxOf(1f, height - hErr)
-                        popupsErro.add(RectF(ex, ey, ex + wErr, ey + hErr))
-                    }
-
-                    for (rect in popupsErro.takeLast(30)) {
-                        paint.color = Color.rgb(240, 240, 240)
-                        canvas.drawRect(rect, paint)
-                        paint.color = Color.rgb(0, 80, 180)
-                        canvas.drawRect(rect.left, rect.top, rect.right, rect.top + 50f, paint)
-
-                        paint.color = Color.WHITE
-                        paint.textSize = 28f
-                        canvas.drawText("Aviso do Sistema", rect.left + 15f, rect.top + 35f, paint)
-
-                        paint.color = Color.RED
-                        paint.textSize = 36f
-                        canvas.drawText("X", rect.left + 20f, rect.top + 125f, paint)
-
-                        paint.color = Color.BLACK
-                        paint.textSize = 26f
-                        canvas.drawText("PeGaDinHa CrIaDa PeLo Ak74", rect.left + 85f, rect.top + 110f, paint)
-                        canvas.drawText("KKKkKKkKjjjjjJJ   [ OK ]", rect.left + 85f, rect.top + 150f, paint)
-                    }
+                    paint.style = Paint.Style.FILL
                 }
 
                 2 -> {
-                    paint.colorFilter = null
+                    val corAleatoria = coresPiscando[Random.nextInt(coresPiscando.size)]
+                    canvas.drawColor(corAleatoria)
+
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = 14f
+                    for (t in 1..6) {
+                        val inset = (t * 55f) + Random.nextInt(-15, 15)
+                        paint.color = coresPiscando[Random.nextInt(coresPiscando.size)]
+                        canvas.drawRect(inset, inset, width - inset, height - inset, paint)
+                    }
+                    paint.style = Paint.Style.FILL
+
+                    for (b in 0 until 20) {
+                        val bx = Random.nextFloat() * width
+                        val by = Random.nextFloat() * height
+                        val bw = Random.nextFloat() * 240f + 40f
+                        val bh = Random.nextFloat() * 140f + 30f
+                        paint.color = coresPiscando[Random.nextInt(coresPiscando.size)]
+                        canvas.drawRect(bx, by, bx + bw, by + bh, paint)
+                    }
+
+                    if (Random.nextFloat() < 0.45f) {
+                        if (janelasAppsFalsos.size > 6) janelasAppsFalsos.removeAt(0)
+                        val wApp = width * Random.nextFloat().coerceIn(0.55f, 0.9f)
+                        val hApp = height * Random.nextFloat().coerceIn(0.35f, 0.7f)
+                        val ax = Random.nextFloat() * (width - wApp)
+                        val ay = Random.nextFloat() * (height - hApp)
+                        janelasAppsFalsos.add(RectF(ax, ay, ax + wApp, ay + hApp) to appsFalsos.random())
+                    } else if (janelasAppsFalsos.isNotEmpty() && Random.nextFloat() < 0.3f) {
+                        janelasAppsFalsos.removeAt(Random.nextInt(janelasAppsFalsos.size))
+                    }
+
+                    for ((rect, nomeApp) in janelasAppsFalsos) {
+                        paint.color = Color.rgb(30, 30, 36)
+                        canvas.drawRect(rect, paint)
+                        paint.color = Color.rgb(0, 110, 220)
+                        canvas.drawRect(rect.left, rect.top, rect.right, rect.top + 55f, paint)
+                        paint.color = Color.WHITE
+                        paint.textSize = 30f
+                        canvas.drawText(nomeApp, rect.left + 20f, rect.top + 38f, paint)
+                    }
+                }
+
+                3 -> {
                     if (bmpDesligando != null) {
                         canvas.drawBitmap(bmpDesligando, 0f, 0f, null)
                     } else {
@@ -422,31 +457,53 @@ class OverlayService : Service() {
                     }
                 }
 
-                3 -> {
-                    paint.colorFilter = null
-                    if (bmpTux != null) {
-                        canvas.drawBitmap(bmpTux, 0f, 0f, null)
-                    } else {
-                        canvas.drawColor(Color.rgb(12, 12, 16))
+                4 -> {
+                    canvas.drawColor(Color.argb(190, 0, 0, 0))
+                    paint.color = Color.RED
+                    paint.textSize = 36f
+                    canvas.drawText("● GRAVANDO VÍTIMA AO VIVO...", width * 0.14f, height * 0.22f, paint)
+                }
+
+                5 -> {
+                    canvas.drawColor(Color.rgb(15, 15, 20))
+
+                    fotoCongeladaBitmap?.let { bmp ->
+                        val dst = RectF(width * 0.15f, height * 0.08f, width * 0.85f, height * 0.48f)
+                        canvas.drawBitmap(bmp, null, dst, null)
+                        paint.style = Paint.Style.STROKE
+                        paint.strokeWidth = 6f
+                        paint.color = Color.RED
+                        canvas.drawRect(dst, paint)
+                        paint.style = Paint.Style.FILL
                     }
 
-                    val boxTop = height * 0.62f
-                    paint.color = Color.argb(215, 0, 0, 0)
-                    canvas.drawRect(40f, boxTop, width - 40f, height - 80f, paint)
+                    val fraseFinal = "É assim que você, minha vítima, na vida real?
+Ou devo te chamar de...
+$nomeDispositivo..!"
+                    if (indiceTextoNota < fraseFinal.length && agora - ultimoCharTempo >= 65L) {
+                        indiceTextoNota++
+                        ultimoCharTempo = agora
+                    }
 
-                    paint.color = Color.GREEN
-                    paint.textSize = 30f
-                    canvas.drawText("[LINUX KERNEL / SANDBOX NOTICE]", 65f, boxTop + 55f, paint)
-
+                    val topNota = height * 0.52f
+                    val botNota = height * 0.85f
                     paint.color = Color.WHITE
-                    paint.textSize = 26f
-                    canvas.drawText("Para executar simulacoes visuais com", 65f, boxTop + 105f, paint)
-                    canvas.drawText("seguranca, utilize uma Sandbox isolada", 65f, boxTop + 142f, paint)
-                    canvas.drawText("ou ambiente grafico como Tkinter (Python).", 65f, boxTop + 179f, paint)
+                    canvas.drawRect(40f, topNota, width - 40f, botNota, paint)
+                    paint.color = Color.LTGRAY
+                    canvas.drawRect(40f, topNota, width - 40f, topNota + 55f, paint)
 
-                    paint.color = Color.YELLOW
-                    paint.textSize = 24f
-                    canvas.drawText("Saida: Vol- e Vol+ (2x)", 65f, boxTop + 235f, paint)
+                    paint.color = Color.BLACK
+                    paint.textSize = 30f
+                    canvas.drawText("Bloco de Notas - Identidade Confirmada", 60f, topNota + 38f, paint)
+
+                    val visivel = fraseFinal.substring(0, indiceTextoNota) +
+                        if (indiceTextoNota < fraseFinal.length) "|" else ""
+                    var yLinha = topNota + 110f
+                    for (linha in visivel.split("
+")) {
+                        canvas.drawText(linha, 60f, yLinha, paint)
+                        yLinha += 46f
+                    }
                 }
             }
 
